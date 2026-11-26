@@ -102,6 +102,7 @@ Because OTA relies on this dual-slot layout, **nodes must be wire-flashed with t
 
 ## Hardware
 
+- **ESP32-C3 SuperMini (USB-powered, full relay mode)** — supported by the `esp32c3` build. The node runs from the board's USB connector and needs no phone after flashing. BLE central + peripheral roles are enabled together: it accepts BitChat phone connections and also scans/connects to other Bitle nodes directly. The full image includes the signed BitChat identity/Noise handshake, mesh relay, RAM gossip sync, and flash-backed courier store-and-forward. The courier mailbox durably carries BitChat `CourierEnvelope` packets; ordinary live chat packets are relayed immediately and recent public traffic is held in the bounded RAM gossip cache.
 - **Bitle node (reference)** — Seeed Studio XIAO ESP32C3 with a 2.4 GHz antenna, solar charger, battery, and panel; the full parts list is at [bitle.org](https://bitle.org).
 - **Bitle-LR node (LoRa platform)** — the [Seeed Studio XIAO ESP32S3 & Wio-SX1262 kit](https://www.seeedstudio.com/Wio-SX1262-with-XIAO-ESP32S3-p-5982.html), also sold [with a 3D case, SMA antenna, and cable](https://www.seeedstudio.com/XIAO-ESP32S3-for-Meshtastic-LoRa-with-3D-Printed-Enclosure-p-6314.html). It ships pre-flashed with Meshtastic — run `idf.py erase-flash` before flashing Bitle. It runs the standard firmware as a full BLE relay node **and** brings up the SX1262 LoRa trunk between nodes (see [LoRa backhaul](#lora-backhaul)). Power parts (charger, battery, panel) are shared with the reference build.
 
@@ -118,6 +119,8 @@ The firmware is developed and tested with **ESP-IDF v6.0** and supports the **`e
 source ~/esp-idf/export.sh
 ```
 
+Or open this repository in VS Code and choose **Reopen in Container**. The project-local `.devcontainer` uses the same Espressif ESP-IDF 6.0 image as CI and selects `esp32c3` automatically. In its terminal, run `. /opt/esp/idf/export.sh && idf.py build`. The container is intended for compiling; on Windows, flash the generated `build/bitle.bin` from a host ESP-IDF shell so `idf.py` can access the board's COM port.
+
 ### Build
 
 ```bash
@@ -127,6 +130,18 @@ idf.py -p /dev/cu.usbmodem101 flash monitor
 ```
 
 Adjust the serial port (`-p`) for your setup. `sdkconfig` is generated from `sdkconfig.defaults` on the first build.
+
+### ESP32-C3 SuperMini (Windows / USB)
+
+The SuperMini does not need a separate board definition: select the ESP32-C3 target. Use a USB data cable, find the board's COM port in Device Manager, then from an ESP-IDF PowerShell:
+
+```powershell
+idf.py set-target esp32c3
+idf.py build
+idf.py -p COM5 flash monitor
+```
+
+Replace `COM5` with the port assigned to the board. If it does not enter the ROM bootloader automatically, hold **BOOT**, tap **RESET** (or reconnect USB while holding BOOT), then release BOOT and retry the flash command. The partition table assumes **4 MB flash** and is required for the A/B firmware slots and persistent courier mailbox. USB provides power and serial flashing; after flashing, the node starts its BLE relay automatically and operates without a phone. The USB connector should supply a stable 5 V source; no battery or solar components are required for this build.
 
 ## Firmware updates & owner key
 

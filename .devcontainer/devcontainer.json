@@ -1,0 +1,17 @@
+{
+  "name": "Bitle ESP-IDF 6.0 (ESP32-C3)",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "remoteUser": "root",
+  "workspaceFolder": "/workspaces/bitchat",
+  "postCreateCommand": "bash -lc 'source /opt/esp/idf/export.sh && idf.py set-target esp32c3'",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "espressif.esp-idf-extension",
+        "ms-vscode.cpptools"
+      ]
+    }
+  }
+}
