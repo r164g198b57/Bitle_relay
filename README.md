@@ -1,172 +1,505 @@
 # Bitle
 
-Bitle is an autonomous mesh network for BitChat, built from small solar-powered ESP32 nodes. Once flashed, a node needs no phone and no user interaction: it advertises over BLE, completes Noise XX handshakes, validates and re-broadcasts BitChat packets, carries store-and-forward courier mail for offline recipients, gossip-syncs recent public traffic with peers, and self-propagates signed firmware updates node-to-node. Two node types work together: ESP32-C3 nodes form the local Bluetooth mesh that phones connect to, and ESP32-S3 nodes add an SX1262 LoRa radio that carries a **long-range node-to-node trunk** — kilometer-scale hops that bridge BLE gaps with no phone in the path. Bitle is well suited to extending a BitChat mesh in places like remote trails, campsites, or any offline comms grid, and is designed for solar/battery deployments where the enclosure is sealed and never touched again.
+Bitle --- гэта аўтаномная mesh-сетка для BitChat, пабудаваная на базе
+невялікіх сонечных вузлоў ESP32. Пасля запісу прашыўкі вузлу не патрэбны
+ні тэлефон, ні ўдзел карыстальніка: ён перадае рэкламныя пакеты праз
+BLE, выконвае рукапацісканні Noise XX, правярае і паўторна транслюе
+пакеты BitChat, пераносіць паведамленні courier mail з захаваннем
+дастаўкі для атрымальнікаў, якія знаходзяцца па-за сеткай, сінхранізуе
+нядаўні публічны трафік з суседнімі вузламі праз gossip-механізм і
+самастойна распаўсюджвае падпісаныя абнаўленні прашыўкі ад вузла да
+вузла. Разам працуюць два тыпы вузлоў: ESP32-C3 утвараюць лакальную
+Bluetooth mesh-сетку, да якой падключаюцца тэлефоны, а ESP32-S3 дадаюць
+радыё LoRa SX1262, якое забяспечвае **далёкую магістральную сувязь паміж
+вузламі** --- пераходы на кіламетры, што злучаюць разрывы BLE без удзелу
+тэлефонаў. Bitle добра падыходзіць для пашырэння mesh-сеткі BitChat у
+аддаленых месцах, напрыклад на турыстычных сцежках, у кемпінгах або ў
+любых аўтаномных сетках сувязі. Сістэма разлічана на сілкаванне ад
+сонечных панэляў і акумулятараў, калі корпус герметычна закрыты і больш
+не патрабуе абслугоўвання.
 
-The reference hardware pairs an ESP32-C3 with a flexible 2.4 GHz antenna, a weatherproof enclosure, solar input, and a battery pack. The firmware is developed and tested on ESP-IDF v6.0 and runs unmodified on both the `esp32c3` and `esp32s3` targets — the same source powers XIAO ESP32C3 nodes and the XIAO ESP32S3, which adds the LoRa backhaul (the LoRa radio is auto-detected at boot, so a node with no SX1262 simply runs BLE-only).
+Эталонная апаратная канфігурацыя ўключае ESP32-C3 з гнуткай антэнай 2,4
+ГГц, вільгацеахоўны корпус, сонечны ўваход і акумулятарны блок. Прашыўка
+распрацоўваецца і тэстуецца на ESP-IDF v6.0 і без змен працуе на мэтавых
+платформах `esp32c3` і `esp32s3` --- адзін і той жа зыходны код
+выкарыстоўваецца для вузлоў XIAO ESP32C3 і XIAO ESP32S3, які дадаткова
+забяспечвае сувязь праз LoRa (радыё LoRa вызначаецца аўтаматычна падчас
+запуску, таму вузел без SX1262 працуе толькі праз BLE).
 
-## What it does
+## Што робіць сістэма
 
-A single node runs a genuinely simultaneous **dual-role BLE stack** on NimBLE. It advertises a connectable BitChat GATT peripheral so phones can subscribe, while a periodic central scanner discovers and dials *other Bitle nodes* — so one node holds links to phones **and** other Bitles at the same time. Out of a 6-connection budget it dials at most 2 outbound node-to-node links and keeps at least 2 slots reserved for inbound phones. This lets the mesh propagate across gaps with no phone in the path.
+Адзін вузел выкарыстоўвае паўнавартасны адначасовы **двухролевы стэк
+BLE** на базе NimBLE. Ён перадае рэкламныя пакеты і працуе як даступная
+для падключэння перыферыйная прылада BitChat GATT, каб тэлефоны маглі
+падпісацца на атрыманне даных. Адначасова перыядычны сканер у ролі
+central выяўляе і ўстанаўлівае злучэнне з *іншымі вузламі Bitle*. Такім
+чынам, адзін вузел адначасова падтрымлівае сувязь і з тэлефонамі, **і**
+з іншымі вузламі Bitle. З агульнага ліміту ў 6 злучэнняў ён
+выкарыстоўвае не больш за 2 для зыходных злучэнняў паміж вузламі і
+пакідае як мінімум 2 слоты для ўваходных злучэнняў з тэлефонамі. Гэта
+дазваляе перадаваць даныя па mesh-сетцы праз разрывы без удзелу
+тэлефонаў.
 
-## Features
+## Магчымасці
 
-- **Full BitChat handshake.** Implements the Noise XX pattern (`Noise_XX_25519_ChaChaPoly_SHA256`) via the bundled `noise_ref` (Noise-C) reference library, with Ed25519 identity binding like the mobile apps. Each node persists a Curve25519 static keypair and an Ed25519 signing keypair in NVS; its 8-byte peer ID is the first 8 bytes of SHA-256 over its Noise static public key.
+-   **Паўнавартаснае рукапацісканне BitChat.** Рэалізаваны шаблон Noise
+    XX (`Noise_XX_25519_ChaChaPoly_SHA256`) з выкарыстаннем убудаванай
+    эталоннай бібліятэкі `noise_ref` (Noise-C), а таксама прывязка
+    ідэнтычнасці праз Ed25519, як у мабільных праграмах. Кожны вузел
+    захоўвае ў NVS статычную пару ключоў Curve25519 і пару ключоў
+    подпісу Ed25519; 8-байтавы ідэнтыфікатар вузла (peer ID) --- гэта
+    першыя 8 байтаў SHA-256 ад адкрытага статычнага ключа Noise.
 
-- **Signed identity announces.** Identity rides in a signed `ANNOUNCE` (type `0x01`) carrying TLVs for nickname, Noise static key, and Ed25519 signing key, plus two Bitle-private TLVs: firmware version (`0xB0`) and role/authority flags (`0xB1`). A legacy `0x13` identity-announce is still emitted best-effort for older clients. Inbound announces are hard-rejected unless the sender ID equals SHA-256(announced Noise key)[0:8].
+-   **Падпісаныя аб'явы ідэнтычнасці.** Ідэнтычнасць перадаецца ў
+    падпісаным пакеце `ANNOUNCE` (тып `0x01`), які змяшчае TLV-палі для
+    мянушкі, статычнага ключа Noise і ключа подпісу Ed25519, а таксама
+    два спецыяльныя для Bitle TLV-палі: версія прашыўкі (`0xB0`) і сцягі
+    ролі/паўнамоцтваў (`0xB1`). Для сумяшчальнасці са старымі кліентамі
+    дадаткова, у рэжыме найлепшай спробы, перадаецца састарэлы пакет
+    аб'явы ідэнтычнасці `0x13`. Уваходныя аб'явы безумоўна адхіляюцца,
+    калі ідэнтыфікатар адпраўніка не супадае з SHA-256(абвешчаны ключ
+    Noise)\[0:8\].
 
-- **Dual-role BLE mesh relay.** Packets are encoded/decoded with the BitChat binary format and relayed to every other subscribed link. Relay is TTL-based (packets with `ttl <= 1` are dropped, otherwise the TTL byte is decremented before rebroadcast) and de-duplicated with an FNV-1a fingerprint over the packet bytes (skipping the TTL byte) kept in a 64-entry ring. Own echoes, `REQUEST_SYNC`, packets addressed to this node, and undirected Noise handshakes are never relayed. Phone-fragmented packets are reassembled in a small bounded pool (2 slots, up to 4 parts × 501 bytes, 15 s timeout); anything larger is forwarded relay-only. Max handled BLE packet size is 520 bytes. A 30 s subscribe watchdog drops links that connect but never enable notifications, and a short deny/cool-down list prevents immediately re-dialing a just-dropped peer.
+-   **Рэтрансляцыя ў двухролевой BLE mesh-сетцы.** Пакеты кадзіруюцца і
+    дэкадзіруюцца ў двайковым фармаце BitChat і перасылаюцца ўсім
+    астатнім падпісаным злучэнням. Рэтрансляцыя працуе на аснове TTL:
+    пакеты з `ttl <= 1` адкідаюцца, у астатніх значэнне TTL памяншаецца
+    на адзін перад паўторнай трансляцыяй. Для выдалення дублікатаў
+    выкарыстоўваецца адбітак FNV-1a, разлічаны па байтах пакета (без
+    байта TTL) і захоўваемы ў кальцавым буферы на 64 запісы. Не
+    рэтранслююцца ўласныя рэха-пакеты, `REQUEST_SYNC`, пакеты,
+    адрасаваныя гэтаму вузлу, і неадрасныя рукапацісканні Noise. Пакеты,
+    падзеленыя тэлефонам на фрагменты, збіраюцца нанова ў невялікім
+    абмежаваным пуле (2 слоты, да 4 частак па 501 байце, тайм-аўт 15 с);
+    усё, што перавышае гэтыя межы, толькі перасылаецца далей без зборкі.
+    Максімальны памер BLE-пакета, які апрацоўваецца, --- 520 байтаў.
+    30-секундны кантроль падпіскі разрывае злучэнні, якія ўсталяваліся,
+    але так і не ўключылі апавяшчэнні. Кароткі спіс забароны/затрымкі не
+    дазваляе адразу паўторна ўсталёўваць злучэнне з вузлом, сувязь з
+    якім толькі што абарвалася.
 
-- **LoRa long-range trunk (ESP32-S3 nodes).** When an SX1262 is detected at boot, the node brings up a 915 MHz LoRa backbone between nodes — a second radio the phones never touch. The trunk registers as one more link in the transport-agnostic link registry, so the mesh relays BLE↔LoRa with no special cases: a message crosses the trunk and comes back down to BLE at the far end. See the [LoRa backhaul](#lora-backhaul) section for the details (framing, ARQ, spreading factor, range).
+-   **Далёкая магістраль LoRa (вузлы ESP32-S3).** Калі падчас запуску
+    выяўлены SX1262, вузел уключае магістральную сетку LoRa на частаце
+    915 МГц паміж вузламі --- гэта другое радыё, да якога тэлефоны не
+    маюць доступу. Магістраль рэгіструецца як яшчэ адно злучэнне ў
+    незалежным ад транспарту рэестры злучэнняў, таму mesh-сетка
+    перасылае даныя паміж BLE і LoRa без спецыяльных умоў: паведамленне
+    праходзіць па магістралі і на далёкім канцы зноў перадаецца праз
+    BLE. Падрабязнасці (фармат кадраў, ARQ, каэфіцыент пашырэння спектра
+    і далёкасць) глядзіце ў раздзеле [Магістраль LoRa](#lora-backhaul).
 
-- **Store-and-forward courier mailbox.** Accepts BitChat `CourierEnvelope` packets (type `0x04`) that phones deposit for offline recipients, stores them as opaque ciphertext keyed by SHA-256(ciphertext), and hands them over when the recipient — matched by a daily-rotating HMAC recipient tag — or another carrier later announces. The relay never learns envelope contents. Deposits are only accepted over a direct Noise link from a signature-verified, identity-verified sender. Budgets are enforced structurally: at most 128 envelopes, at most 8 per depositor, a 25 h lifetime cap, and a flash sector-ring that erases its oldest sector before it can overrun the partition.
+-   **Паштовая скрыня courier з захаваннем і наступнай перадачай.**
+    Прымае пакеты BitChat `CourierEnvelope` (тып `0x04`), якія тэлефоны
+    пакідаюць для атрымальнікаў, што знаходзяцца па-за сеткай. Пакеты
+    захоўваюцца як непразрыфраваны для вузла зашыфраваны тэкст, ключом
+    якога служыць SHA-256(шыфратэкст), і перадаюцца, калі аб
+    атрымальніку --- вызначаным паводле штодзённа зменнага HMAC-тэга
+    атрымальніка --- паведамляе ён сам або іншы вузел-пераносчык.
+    Рэтранслятар не мае доступу да змесціва канверта. Дэпазіты прымаюцца
+    толькі праз прамое злучэнне Noise ад адпраўніка, чый подпіс і
+    ідэнтычнасць правераны. Абмежаванні рэсурсаў забяспечваюцца
+    структурна: не больш за 128 канвертаў, не больш за 8 ад аднаго
+    дэпазітара, максімальны тэрмін захоўвання --- 25 гадзін. Кольца
+    сектараў флэш-памяці сцірае самы стары сектар да таго, як будзе
+    перавышаны аб'ём раздзела.
 
-- **Gossip sync (dead-drop).** Keeps a small, RAM-bounded store (up to 80 recent *signed* public packets: announces, direct/group messages, prekey bundles) and reconciles it with peers using a Golomb-Rice/GCS set filter built to be bit-exact with upstream BitChat. When a phone subscribes, the node both answers the phone's `requestSync` (type `0x21`) by replaying packets it is missing (flagged RSR, TTL forced to 0) and pulls the phone's history by sending its own signed `requestSync`, at most once per peer per minute. Requests are gated (TTL 0, verified peer, rate-limited *before* signature verification), and eviction is expired-first then oldest-by-local-receive-order, so a flood of attacker-timestamped packets cannot evict legitimate data.
+-   **Сінхранізацыя праз gossip (dead-drop).** Захоўвае невялікі
+    абмежаваны па аб'ёме аператыўнай памяці набор --- да 80 апошніх
+    *падпісаных* публічных пакетаў: аб'яў, прамых/групавых паведамленняў
+    і набораў папярэдніх ключоў. Стан з іншымі вузламі ўзгадняецца з
+    дапамогай фільтра мноства Golomb-Rice/GCS, рэалізаванага з поўнай
+    пабайтавай сумяшчальнасцю з асноўнай версіяй BitChat. Калі тэлефон
+    падпісваецца на атрыманне даных, вузел адказвае на яго `requestSync`
+    (тып `0x21`), паўторна перадаючы адсутныя ў тэлефона пакеты (з
+    пазнакай RSR і прымусова ўсталяваным TTL = 0), а таксама запытвае
+    гісторыю тэлефона, адпраўляючы ўласны падпісаны `requestSync`, але
+    не часцей за адзін раз у хвіліну для аднаго вузла. Запыты
+    абмежаваныя: TTL = 0, вузел павінен быць правераны, частата запытаў
+    абмяжоўваецца *да* праверкі подпісу. Пры выдаленні запісаў спачатку
+    выдаляюцца пратэрмінаваныя, затым --- самыя старыя паводле
+    лакальнага парадку атрымання. Таму паток пакетаў са
+    сфальсіфікаванымі часавымі пазнакамі з боку зламысніка не можа
+    выцесніць сапраўдныя даныя.
 
-- **Signed, mesh-propagating OTA with dual-slot rollback.** Deployed nodes update themselves and gossip new images node-to-node over BLE, no phone in the transfer path. Every image is authenticated by a single offline Ed25519 owner key before any byte is accepted, written to an ESP-IDF A/B slot, and re-verified by SHA-256 before the boot slot is switched. New images boot on a bootloader rollback trial that is only cancelled once the radio and crypto prove healthy (a peer's announce verifies end-to-end) or a 30-minute fallback elapses. See [docs/OTA.md](docs/OTA.md) and the [owner key](#firmware-updates--owner-key) section below.
+-   **Падпісаныя OTA-абнаўленні з распаўсюджваннем па mesh-сетцы і
+    адкатам праз два слоты.** Разгорнутыя вузлы самастойна абнаўляюцца і
+    распаўсюджваюць новыя вобразы прашыўкі паміж сабой праз BLE без
+    удзелу тэлефона ў перадачы. Кожны вобраз праходзіць аўтэнтыфікацыю з
+    дапамогай аднаго афлайн-ключа ўладальніка Ed25519 яшчэ да таго, як
+    будзе прыняты хаця б адзін байт. Даныя запісваюцца ў слот A/B
+    ESP-IDF, а перад пераключэннем загрузачнага слота паўторна
+    правяраюцца з дапамогай SHA-256. Новы вобраз запускаецца ў пробным
+    рэжыме загрузчыка з магчымасцю адкату; гэты рэжым адмяняецца толькі
+    пасля пацвярджэння спраўнасці радыё і крыптаграфіі (скразная
+    праверка аб'явы суседняга вузла) або пасля заканчэння 30-хвіліннага
+    рэзервовага інтэрвалу. Глядзіце [docs/OTA.md](docs/OTA.md) і раздзел
+    [Ключ уладальніка](#firmware-updates--owner-key).
 
-- **BLE-derived clock with phone-authoritative time.** Bitle has no RTC. Wall-clock time is reconstructed as a persisted epoch base (seeded from the firmware build timestamp, never earlier) plus the ESP32 monotonic timer, then corrected from timestamps harvested *only* from directly-connected peers (relayed/replayed timestamps are ignored). A two-bit authority model (announce TLV `0xB1`) ranks sources: phones are the top authority and may correct even an already-synced clock, while relay nodes only carry real time forward once they themselves trace to a phone. An anti-poison anchor caps forward drift to real-time speed, a 30 s skew window keeps the clock well inside the ±120 s window iOS accepts, and the estimate is persisted to NVS so reboots resume from the last known time instead of rewinding by uptime.
+-   **Гадзіннік на аснове BLE з часам, які вызначаецца тэлефонам.** У
+    Bitle няма RTC. Сістэмны час аднаўляецца як захаваная базавая
+    пазнака эпохі (ініцыялізуецца часам зборкі прашыўкі, але не раней за
+    яго) плюс манатонны таймер ESP32, пасля чаго карэктуецца паводле
+    часавых пазнак, атрыманых *толькі* ад непасрэдна падключаных вузлоў.
+    Часавыя пазнакі, перададзеныя праз рэтрансляцыю або паўторнае
+    прайграванне, ігнаруюцца. Двухбітная мадэль паўнамоцтваў (TLV `0xB1`
+    у аб'яве) вызначае прыярытэт крыніц: тэлефоны маюць найвышэйшы
+    прыярытэт і могуць карэктаваць нават ужо сінхранізаваны гадзіннік, а
+    рэтрансляцыйныя вузлы толькі перадаюць дакладны час далей, калі самі
+    атрымалі яго ад тэлефона. Антыманіпуляцыйны апорны механізм
+    абмяжоўвае апярэджанне часу рэальнай хуткасцю яго плыні;
+    30-секунднае акно разыходжання ўтрымлівае час у межах ±120 с, якія
+    прымае iOS. Ацэнка часу захоўваецца ў NVS, таму пасля перазагрузкі
+    адлік працягваецца ад апошняга вядомага часу, а не пачынаецца нанова
+    з улікам толькі часу працы пасля запуску.
 
-- **Deterministic `Bitle-####` nicknames.** On first boot a node derives a display nickname of the form `Bitle-####` (four decimal digits, mod 10000) from its own peer ID, and carries it in identity announces. A custom 1–31-char printable-ASCII name written to NVS is honored verbatim; a legacy `anon####` name is migrated to the branded form without touching the identity keypair. Note: the suffix is only four digits, so nicknames are not guaranteed unique across nodes. There is currently no wired-up runtime command to set or regenerate a nickname — custom names must be provisioned by writing the NVS `nickname` key directly.
+-   **Дэтэрмінаваныя мянушкі `Bitle-####`.** Пры першым запуску вузел
+    фарміруе адлюстроўваную мянушку выгляду `Bitle-####` (чатыры
+    дзесятковыя лічбы, mod 10000) на аснове ўласнага peer ID і перадае
+    яе ў аб'явах ідэнтычнасці. Калі ў NVS запісана ўласная назва
+    даўжынёй 1--31 сімвал з друкаванай ASCII, яна выкарыстоўваецца без
+    змен. Састарэлая назва `anon####` пераўтвараецца ў назву з брэндам
+    Bitle без змены пары ключоў ідэнтычнасці. Заўвага: суфікс складаецца
+    толькі з чатырох лічбаў, таму ў розных вузлоў мянушкі могуць
+    супадаць. На дадзены момант няма рэалізаванай каманды для змены або
+    паўторнай генерацыі мянушкі падчас працы --- уласную назву трэба
+    задаваць непасрэдным запісам ключа `nickname` у NVS.
 
-- **Autonomous by design.** Once flashed the firmware advertises, accepts connections, relays, and keeps the mesh alive indefinitely with no supervision. Direct messages addressed to the node get a delivery ack and exactly one canned auto-reply per session (identifying Bitle as a relay and citing bitle.org); a chatty sender cannot cause ping-pong.
+-   **Аўтаномная праца закладзена ў канструкцыю.** Пасля запісу прашыўкі
+    вузел самастойна перадае рэкламныя пакеты, прымае злучэнні,
+    рэтранслюе даныя і падтрымлівае працу mesh-сеткі неабмежавана доўга
+    без нагляду. На прамыя паведамленні, адрасаваныя вузлу, ён адпраўляе
+    пацвярджэнне дастаўкі і роўна адзін стандартны аўтаматычны адказ за
+    сеанс (у ім Bitle называецца рэтранслятарам і згадваецца bitle.org).
+    Таму актыўны адпраўнік не можа выклікаць бясконцы цыкл адказаў.
 
-> **Note on the BLE advertised name.** The BLE device name is the fixed literal `Bitle Relay` (that exact string is how the central scanner recognizes other nodes). The `Bitle-####` value is an app-layer BitChat nickname, not the BLE advertising name.
+> **Заўвага пра рэкламную назву BLE.** Назва BLE-прылады --- нязменны
+> радок `Bitle Relay` (менавіта па гэтым радку цэнтральны сканер
+> распазнае іншыя вузлы). Значэнне `Bitle-####` --- гэта мянушка BitChat
+> на ўзроўні праграмы, а не назва BLE-рэкламы.
 
-## LoRa backhaul
+## Магістраль LoRa
 
-On ESP32-S3 nodes with a Wio-SX1262 module, Bitle runs a second radio: a 915 MHz LoRa **trunk** that carries traffic between nodes over kilometer-scale hops. BLE stays the access layer phones connect to; LoRa is backhaul only — phones have no LoRa radio and never see it. A message travels `phone → BLE → node → LoRa → node → BLE → phone`, like a cell tower's short access hop plus a long backhaul.
+На вузлах ESP32-S3 з модулем Wio-SX1262 Bitle выкарыстоўвае другое
+радыё: магістраль LoRa на частаце 915 МГц, якая перадае трафік паміж
+вузламі на адлегласць у некалькі кіламетраў. BLE застаецца ўзроўнем
+доступу, да якога падключаюцца тэлефоны; LoRa выкарыстоўваецца толькі як
+магістраль --- у тэлефонаў няма радыё LoRa, і яны яго не бачаць.
+Паведамленне праходзіць шлях
+`тэлефон → BLE → вузел → LoRa → вузел → BLE → тэлефон`, падобна да
+кароткага ўчастка доступу да базавай станцыі і доўгай магістральнай
+лініі сувязі.
 
-- **One firmware, radio auto-detected.** `bitle_lora_init()` probes for the SX1262 at boot (scratch-register check). Found → the trunk comes up; absent (every C3, a bare S3) → the node runs BLE-only. Pin map and TCXO/RF-switch config match the Seeed Wio-SX1262 on the XIAO ESP32-S3.
-- **Trunk framing + reassembly.** Encoded BitChat packets are fragmented over ≤255-byte LoRa frames under a 16-byte trunk header (`0xB7 0x1E` magic, version, ftype, src/dst tag, seq, frag idx/total). Foreign LoRa traffic fails the magic check and is dropped. The receiver reassembles by `(src, seq)` and injects the packet into the same mesh core the BLE path uses.
-- **Per-frame ARQ.** Every non-announce frame is acknowledged and retransmitted up to three times; acks jump the queue and go out-of-band so a bidirectional exchange can't deadlock. Announces are ack-free periodic discovery beacons.
-- **Padding strip.** Phones pad handshakes/DMs to 256 bytes for BLE traffic-analysis resistance — pure airtime waste over the trunk. Because the BitChat packet is self-describing and padding trails the signature, the trunk trims to the true length before fragmenting (never touching signed/encrypted bytes). A 256-byte handshake message becomes one LoRa frame instead of three, which is what keeps a Noise first-contact handshake inside BitChat's timeout at high spreading factors.
-- **Admission + airtime governor.** The trunk carries relayed mesh traffic and the node's own discovery beacon; the node's own session-init and gossip `requestSync` are suppressed for broadcast links (a LoRa neighbor is a relay peer, not a chat/sync endpoint). Announces are throttled per origin (1 / 30 s) and pass a token-bucket airtime governor (default 25 % duty); message traffic is never throttled but still debits, so a busy DM session naturally quiets the beacons rather than the reverse. OTA image chunks stay off the trunk unless explicitly enabled (NVS `lora/ota_trunk`).
-- **Spreading factor and range.** Default **SF10 / BW125 / +22 dBm** — field-validated to complete an interactive DM (Noise handshake, auto-reply, receipts) through heavy non-line-of-sight (~700 ft / 30–40 walls). SF10 reaches ~2–3 km NLOS / ~8 km LOS; higher SF extends range at the cost of airtime (and handshake latency), lower SF is faster/shorter. Configurable via NVS `lora/sf`, `lora/freq`, `lora/duty_pct`, `lora/enabled`.
+-   **Адна прашыўка, аўтаматычнае вызначэнне радыё.**
+    `bitle_lora_init()` правярае наяўнасць SX1262 падчас запуску
+    (праверка рэгістра scratch). Калі модуль знойдзены, магістраль
+    запускаецца; калі не (любая плата C3 або ESP32-S3 без дадатковага
+    модуля), вузел працуе толькі праз BLE. Разводка кантактаў і
+    канфігурацыя TCXO/RF-switch адпавядаюць Seeed Wio-SX1262 на XIAO
+    ESP32-S3.
+-   **Фармат кадраў магістралі і зборка фрагментаў.** Кадзіраваныя
+    пакеты BitChat падзяляюцца на LoRa-кадры памерам не больш за 255
+    байтаў з 16-байтавым загалоўкам магістралі (`0xB7 0x1E` ---
+    сігнатура, версія, ftype, тэгі src/dst, seq, індэкс і агульная
+    колькасць фрагментаў). Чужы LoRa-трафік не праходзіць праверку
+    сігнатуры і адкідаецца. Прыёмнік збірае пакет нанова паводле пары
+    `(src, seq)` і перадае яго ў тое ж ядро mesh-сеткі, якое
+    выкарыстоўваецца шляхам BLE.
+-   **ARQ для кожнага кадра.** Кожны кадр, акрамя аб'яў, пацвярджаецца і
+    пры неабходнасці паўторна перадаецца да трох разоў. Пацвярджэнні
+    маюць найвышэйшы прыярытэт у чарзе і перадаюцца па-за асноўным
+    патокам, каб двухбаковы абмен не мог узаемна заблакавацца. Аб'явы не
+    патрабуюць пацвярджэння і служаць перыядычнымі сігналамі выяўлення
+    вузлоў.
+-   **Выдаленне запаўнення.** Тэлефоны дапаўняюць рукапацісканні і
+    прамыя паведамленні да 256 байтаў для абароны ад аналізу трафіку
+    BLE. Для магістралі гэта толькі марная трата эфірнага часу. Паколькі
+    пакет BitChat мае ўласную структуру, а запаўненне размяшчаецца пасля
+    подпісу, перад фрагментацыяй магістраль абразае пакет да сапраўднай
+    даўжыні, не змяняючы падпісаныя або зашыфраваныя байты. У выніку
+    256-байтавае паведамленне рукапаціскання перадаецца адным
+    LoRa-кадрам замест трох. Гэта дазваляе завяршыць першаснае
+    рукапацісканне Noise у межах тайм-аўту BitChat нават пры высокіх
+    значэннях spreading factor.
+-   **Кантроль допуску і рэгулятар эфірнага часу.** Магістраль перадае
+    рэтрансляваны mesh-трафік і ўласныя сігналы выяўлення вузла. Уласная
+    ініцыяцыя сеансаў і gossip-запыты `requestSync` вузла не перадаюцца
+    па шырокавяшчальных злучэннях: сусед LoRa з'яўляецца рэтрансляцыйным
+    вузлом, а не канчатковым пунктам чата або сінхранізацыі. Частата
+    аб'яў для кожнай крыніцы абмяжоўваецца да 1 за 30 с, а таксама
+    кантралюецца рэгулятарам эфірнага часу на аснове token bucket (па
+    змаўчанні 25 % duty cycle). Паведамленні не абмяжоўваюцца па
+    частаце, але ўлічваюцца ў расходзе эфірнага часу, таму актыўны сеанс
+    прамых паведамленняў натуральным чынам зніжае частату аб'яў, а не
+    наадварот. Фрагменты OTA-вобразаў не перадаюцца праз магістраль,
+    калі гэта асобна не ўключана ў NVS (`lora/ota_trunk`).
+-   **Каэфіцыент пашырэння спектра і далёкасць.** Стандартныя параметры
+    --- **SF10 / BW125 / +22 dBm**. У палявых выпрабаваннях яны
+    забяспечылі інтэрактыўны абмен прамымі паведамленнямі
+    (рукапацісканне Noise, аўтаматычны адказ, квітанцыі) ва ўмовах
+    цяжкага распаўсюджвання сігналу без прамой бачнасці --- прыкладна
+    700 футаў / праз 30--40 сцен. SF10 забяспечвае каля 2--3 км без
+    прамой бачнасці і каля 8 км пры прамой бачнасці. Больш высокі SF
+    павялічвае далёкасць, але павялічвае час перадачы і затрымку
+    рукапаціскання; ніжэйшы SF забяспечвае больш высокую хуткасць на
+    меншай адлегласці. Параметры задаюцца праз NVS: `lora/sf`,
+    `lora/freq`, `lora/duty_pct`, `lora/enabled`.
 
-Radio: **Semtech SX1262** (Seeed Wio-SX1262 + XIAO ESP32-S3), +22 dBm, 902–928 MHz, 125 kHz bandwidth, 2 dBi SMA antenna.
+Радыёмодуль: **Semtech SX1262** (Seeed Wio-SX1262 + XIAO ESP32-S3), +22
+dBm, 902--928 МГц, паласа прапускання 125 кГц, антэна SMA з узмацненнем
+2 dBi.
 
-## Boot sequence
+## Паслядоўнасць запуску
 
-`app_main()` runs a fixed init order: NVS → PSA crypto (with SHA-256/HMAC known-answer self-tests) → time → Noise → OTA → sync → courier → packet codec (with self-test) → link registry → mesh core → LoRa (radio-optional) → BLE init → BLE start, then spawns a single `bitle_main` FreeRTOS task that polls BLE, Noise, and the clock every 50 ms. Most init steps are fatal on failure (`ESP_ERROR_CHECK` / `abort`); the courier mailbox is the one optional subsystem — if it can't start, the node logs a warning and continues without store-and-forward. If NVS reports a layout/version change, the flash is erased and re-initialized rather than bricking boot.
+`app_main()` выконвае фіксаваную паслядоўнасць ініцыялізацыі: NVS →
+крыптаграфія PSA (з самаправеркамі SHA-256/HMAC па эталонных тэставых
+значэннях) → час → Noise → OTA → сінхранізацыя → courier → кадавальнік
+пакетаў (з самаправеркай) → рэестр злучэнняў → ядро mesh-сеткі → LoRa
+(радыёмодуль неабавязковы) → ініцыялізацыя BLE → запуск BLE. Пасля
+гэтага ствараецца адна задача FreeRTOS `bitle_main`, якая кожныя 50 мс
+апытвае BLE, Noise і гадзіннік. Памылка большасці этапаў ініцыялізацыі
+з'яўляецца крытычнай (`ESP_ERROR_CHECK` / `abort`). Адзіная
+неабавязковая падсістэма --- паштовая скрыня courier: калі яе не ўдаецца
+запусціць, вузел запісвае папярэджанне ў журнал і працягвае працу без
+функцыі захавання і наступнай перадачы паведамленняў. Калі NVS выяўляе
+змену структуры або версіі, флэш-памяць сціраецца і ініцыялізуецца
+нанова, замест таго каб зрабіць загрузку немагчымай.
 
-## Repository layout
+## Структура рэпазіторыя
 
-```
-├── CMakeLists.txt              # ESP-IDF project entry
-├── partitions.csv              # 4 MB OTA + msgstore layout
-├── sdkconfig.defaults          # configuration seed
+``` text
+├── CMakeLists.txt              # пункт уваходу праекта ESP-IDF
+├── partitions.csv              # разметка 4 МБ OTA + msgstore
+├── sdkconfig.defaults          # зыходная канфігурацыя
 ├── .github/workflows/ci.yml    # CI
 ├── components/
-│   ├── bitchat_utils/          # bitchat_time: BLE-derived clock w/ authority tiers
-│   └── noise_ref/              # vendored Noise-C reference library (~97 files)
-├── docs/OTA.md                 # full OTA + node-to-node design
+│   ├── bitchat_utils/          # bitchat_time: гадзіннік на аснове BLE з узроўнямі паўнамоцтваў
+│   └── noise_ref/              # убудаваная эталонная бібліятэка Noise-C (~97 файлаў)
+├── docs/OTA.md                 # поўнае апісанне OTA і ўзаемадзеяння паміж вузламі
 ├── tools/
-│   ├── gen_owner_key.py        # generate owner signing keypair + pubkey header
-│   ├── sign_fw.py              # sign a firmware image -> manifest
-│   ├── seed_manifest.py        # write manifest into fw_manifest partition
-│   └── courier_test.py         # BLE courier test harness (bleak + Ed25519)
+│   ├── gen_owner_key.py        # стварэнне пары ключоў подпісу ўладальніка і загалоўка з адкрытым ключом
+│   ├── sign_fw.py              # подпіс файла прашыўкі -> маніфест
+│   ├── seed_manifest.py        # запіс маніфеста ў раздзел fw_manifest
+│   └── courier_test.py         # інструмент тэставання BLE courier (bleak + Ed25519)
 └── main/
     ├── main.c
-    ├── bitchat_ble.{c,h}       # dual-role BLE transport (peripheral + central)
-    ├── bitle_link.{c,h}        # transport-agnostic link registry (BLE + LoRa)
-    ├── bitle_mesh.{c,h}        # transport-agnostic dispatch, dedup, fragments, relay
-    ├── bitle_lora.{c,h}        # LoRa trunk: framing, ARQ, admission, padding strip
-    ├── sx1262.{c,h}            # SX1262 LoRa radio driver (ESP-IDF native)
-    ├── noise_handshake.{c,h}   # Noise XX, announce TLVs, message dispatch
-    ├── packet_codec.{c,h}      # BitChat binary packet encode/decode
-    ├── bitle_hash.{c,h}        # SHA-256/HMAC via PSA (mbedTLS 3.x & 4.x compatible)
-    ├── bitle_ota.{c,h}         # dual-slot OTA, signed manifests
-    ├── ota_owner_pubkey.h      # baked-in owner public key (generated)
-    ├── bitle_courier.{c,h}     # store-and-forward courier mailbox
-    ├── bitle_store.{c,h}       # flash sector-ring persistence (msgstore)
-    ├── bitle_sync.{c,h}        # gossip sync (GCS / requestSync)
-    └── nickname_manager.{c,h}  # deterministic Bitle-#### nicknames
+    ├── bitchat_ble.{c,h}       # двухролевы BLE-транспарт (peripheral + central)
+    ├── bitle_link.{c,h}        # незалежны ад транспарту рэестр злучэнняў (BLE + LoRa)
+    ├── bitle_mesh.{c,h}        # незалежная ад транспарту дыспетчарызацыя, выдаленне дублікатаў, фрагментацыя, рэтрансляцыя
+    ├── bitle_lora.{c,h}        # магістраль LoRa: фармат кадраў, ARQ, кантроль допуску, выдаленне запаўнення
+    ├── sx1262.{c,h}            # драйвер радыё LoRa SX1262 (натіўны для ESP-IDF)
+    ├── noise_handshake.{c,h}   # Noise XX, TLV аб'яў, апрацоўка паведамленняў
+    ├── packet_codec.{c,h}      # кадаванне/дэкадаванне двайковых пакетаў BitChat
+    ├── bitle_hash.{c,h}        # SHA-256/HMAC праз PSA (сумяшчальны з mbedTLS 3.x і 4.x)
+    ├── bitle_ota.{c,h}         # OTA з двума слотамі, падпісаныя маніфесты
+    ├── ota_owner_pubkey.h      # убудаваны адкрыты ключ уладальніка (генеруецца)
+    ├── bitle_courier.{c,h}     # паштовая скрыня courier з захаваннем і наступнай перадачай
+    ├── bitle_store.{c,h}       # захаванне даных у кальцавым наборы сектараў флэш-памяці (msgstore)
+    ├── bitle_sync.{c,h}        # gossip-сінхранізацыя (GCS / requestSync)
+    └── nickname_manager.{c,h}  # дэтэрмінаваныя мянушкі Bitle-####
 ```
 
-`components/noise_ref` is a self-contained vendored third-party library, not Bitle-authored code.
+`components/noise_ref` --- гэта самастойная ўбудаваная старонняя
+бібліятэка, а не код, напісаны ў межах праекта Bitle.
 
-## Flash & partition layout
+## Флэш-памяць і разметка раздзелаў
 
-The build seeds a **4 MB** flash with a custom partition table (`partitions.csv`), enables bootloader app rollback (trial boot with automatic revert), and uses NimBLE (Bluedroid disabled) in both central and peripheral roles. The layout is:
+Падчас зборкі для флэш-памяці аб'ёмам **4 МБ** ствараецца ўласная
+табліца раздзелаў (`partitions.csv`), уключаецца адкат загрузчыка
+праграм (пробная загрузка з аўтаматычным вяртаннем да папярэдняй версіі)
+і выкарыстоўваецца NimBLE (Bluedroid адключаны) у ролях central і
+peripheral. Разметка:
 
-| Partition | Purpose |
-| --- | --- |
-| `nvs` (24 K) | keys, nickname, persisted clock estimate |
-| `phy_init` (4 K) | RF calibration |
-| `otadata` (8 K) | A/B boot selection |
-| `fw_manifest` (4 K, subtype `0x40`) | 110-byte signed OTA manifest |
-| `ota_0` / `ota_1` (`0x1C0000` each) | dual-slot A/B application images |
-| `msgstore` (384 K, subtype `0x41`) | courier mailbox sector-ring |
+  -----------------------------------------------------------------------
+  Раздзел                             Прызначэнне
+  ----------------------------------- -----------------------------------
+  `nvs` (24 K)                        ключы, мянушка, захаваная ацэнка
+                                      часу
 
-Because OTA relies on this dual-slot layout, **nodes must be wire-flashed with this partition table before their enclosures are sealed** — the A/B capability cannot be retrofitted remotely.
+  `phy_init` (4 K)                    каліброўка радыёчастотнага тракту
 
-## Hardware
+  `otadata` (8 K)                     выбар загрузкі A/B
 
-- **ESP32-C3 SuperMini (USB-powered, full relay mode)** — supported by the `esp32c3` build. The node runs from the board's USB connector and needs no phone after flashing. BLE central + peripheral roles are enabled together: it accepts BitChat phone connections and also scans/connects to other Bitle nodes directly. The full image includes the signed BitChat identity/Noise handshake, mesh relay, RAM gossip sync, and flash-backed courier store-and-forward. The courier mailbox durably carries BitChat `CourierEnvelope` packets; ordinary live chat packets are relayed immediately and recent public traffic is held in the bounded RAM gossip cache.
-- **Bitle node (reference)** — Seeed Studio XIAO ESP32C3 with a 2.4 GHz antenna, solar charger, battery, and panel; the full parts list is at [bitle.org](https://bitle.org).
-- **Bitle-LR node (LoRa platform)** — the [Seeed Studio XIAO ESP32S3 & Wio-SX1262 kit](https://www.seeedstudio.com/Wio-SX1262-with-XIAO-ESP32S3-p-5982.html), also sold [with a 3D case, SMA antenna, and cable](https://www.seeedstudio.com/XIAO-ESP32S3-for-Meshtastic-LoRa-with-3D-Printed-Enclosure-p-6314.html). It ships pre-flashed with Meshtastic — run `idf.py erase-flash` before flashing Bitle. It runs the standard firmware as a full BLE relay node **and** brings up the SX1262 LoRa trunk between nodes (see [LoRa backhaul](#lora-backhaul)). Power parts (charger, battery, panel) are shared with the reference build.
+  `fw_manifest` (4 K, subtype `0x40`) падпісаны OTA-маніфест памерам 110
+                                      байтаў
 
-## Building & flashing
+  `ota_0` / `ota_1` (`0x1C0000`       вобразы праграмы ў двух слотах A/B
+  кожны)                              
 
-The firmware is developed and tested with **ESP-IDF v6.0** and supports the **`esp32c3`** and **`esp32s3`** targets — both validated on hardware (Seeed XIAO ESP32C3 and XIAO ESP32S3). All hashing goes through the PSA Crypto API, so it builds against both mbedTLS 3.x (v6.0 pre-release snapshots) and mbedTLS 4.x (v6.0 release line, which removed the legacy `mbedtls/sha256.h` API). The component manifest floors at IDF `>=5.0`, but v6.0 is what is actually built and tested.
+  `msgstore` (384 K, subtype `0x41`)  кальцавы набор сектараў паштовай
+                                      скрыні courier
+  -----------------------------------------------------------------------
 
-### Prerequisites
+Паколькі OTA абапіраецца на гэтую разметку з двума слотамі, **да
+герметызацыі корпуса вузлы неабходна прашываць праз правадное злучэнне з
+выкарыстаннем гэтай табліцы раздзелаў** --- магчымасць A/B нельга дадаць
+дыстанцыйна пасля ўсталявання вузла.
 
-- ESP-IDF installed (recommended: `~/esp-idf`)
-- Toolchain exported in the current shell before building:
+## Апаратнае забеспячэнне
 
-```bash
+-   **ESP32-C3 SuperMini (сілкаванне праз USB, поўны рэжым
+    рэтранслятара)** --- падтрымліваецца зборкай для `esp32c3`. Вузел
+    сілкуецца праз USB-раздым платы і пасля запісу прашыўкі не патрабуе
+    тэлефона. Ролі BLE central і peripheral уключаны адначасова: вузел
+    прымае злучэнні з тэлефонамі BitChat і адначасова скануе эфір,
+    знаходзіць і непасрэдна падключаецца да іншых вузлоў Bitle. Поўны
+    вобраз прашыўкі ўключае падпісаную ідэнтычнасць
+    BitChat/рукапацісканне Noise, mesh-рэтрансляцыю,
+    gossip-сінхранізацыю ў RAM і courier-сховішча з захаваннем у
+    флэш-памяці. Паштовая скрыня courier надзейна захоўвае пакеты
+    BitChat `CourierEnvelope`; звычайныя пакеты бягучага чата
+    рэтранслююцца адразу, а нядаўні публічны трафік захоўваецца ў
+    абмежаваным кэшы gossip у RAM.
+-   **Вузел Bitle (эталонная канфігурацыя)** --- Seeed Studio XIAO
+    ESP32C3 з антэнай 2,4 ГГц, сонечным зарадным модулем, акумулятарам і
+    панэллю. Поўны пералік кампанентаў прыведзены на
+    [bitle.org](https://bitle.org).
+-   **Вузел Bitle-LR (платформа LoRa)** --- камплект [Seeed Studio XIAO
+    ESP32S3 і
+    Wio-SX1262](https://www.seeedstudio.com/Wio-SX1262-with-XIAO-ESP32S3-p-5982.html),
+    які таксама прадаецца [з 3D-корпусам, SMA-антэнай і
+    кабелем](https://www.seeedstudio.com/XIAO-ESP32S3-for-Meshtastic-LoRa-with-3D-Printed-Enclosure-p-6314.html).
+    Пастаўляецца з папярэдне запісанай прашыўкай Meshtastic --- перад
+    запісам Bitle выканайце `idf.py erase-flash`. Ён працуе са
+    стандартнай прашыўкай як паўнавартасны BLE-рэтранслятар **і**
+    запускае магістраль LoRa SX1262 паміж вузламі (гл. раздзел
+    [Магістраль LoRa](#lora-backhaul)). Кампаненты сілкавання (зарадная
+    прылада, акумулятар, панэль) такія ж, як у эталоннай канфігурацыі.
+
+## Зборка і запіс прашыўкі
+
+Прашыўка распрацоўваецца і тэстуецца з **ESP-IDF v6.0** і падтрымлівае
+мэтавыя платформы **`esp32c3`** і **`esp32s3`** --- абедзве правераны на
+апаратным забеспячэнні (Seeed XIAO ESP32C3 і XIAO ESP32S3). Усе аперацыі
+хэшавання выконваюцца праз API PSA Crypto, таму праект збіраецца як з
+mbedTLS 3.x (папярэднія зборкі v6.0), так і з mbedTLS 4.x (рэлізная
+лінейка v6.0, у якой выдалены састарэлы API `mbedtls/sha256.h`). У
+маніфесце кампанента мінімальная версія IDF пазначана як `>=5.0`, але
+фактычна зборка і тэставанне выконваюцца на v6.0.
+
+### Перадумовы
+
+-   Усталяваная ESP-IDF (рэкамендуемы каталог: `~/esp-idf`).
+-   Перад зборкай у бягучай абалонцы павінна быць загружана асяроддзе
+    інструментарыя:
+
+``` bash
 source ~/esp-idf/export.sh
 ```
 
-Or open this repository in VS Code and choose **Reopen in Container**. The project-local `.devcontainer` uses the same Espressif ESP-IDF 6.0 image as CI and selects `esp32c3` automatically. In its terminal, run `. /opt/esp/idf/export.sh && idf.py build`. The container is intended for compiling; on Windows, flash the generated `build/bitle.bin` from a host ESP-IDF shell so `idf.py` can access the board's COM port.
+Або адкрыйце гэты рэпазіторый у VS Code і выберыце **Reopen in
+Container**. Лакальны для праекта `.devcontainer` выкарыстоўвае той жа
+вобраз Espressif ESP-IDF 6.0, што і CI, і аўтаматычна выбірае `esp32c3`.
+У тэрмінале кантэйнера выканайце
+`. /opt/esp/idf/export.sh && idf.py build`. Кантэйнер прызначаны для
+кампіляцыі; у Windows запісвайце згенераваны `build/bitle.bin` з
+хоставай абалонкі ESP-IDF, каб `idf.py` меў доступ да COM-порта платы.
 
-### Build
+### Зборка
 
-```bash
-idf.py set-target esp32c3   # or esp32s3
+``` bash
+idf.py set-target esp32c3   # або esp32s3
 idf.py build
 idf.py -p /dev/cu.usbmodem101 flash monitor
 ```
 
-Adjust the serial port (`-p`) for your setup. `sdkconfig` is generated from `sdkconfig.defaults` on the first build.
+Задайце паслядоўны порт (`-p`) у адпаведнасці са сваёй канфігурацыяй.
+Падчас першай зборкі файл `sdkconfig` ствараецца на аснове
+`sdkconfig.defaults`.
 
 ### ESP32-C3 SuperMini (Windows / USB)
 
-The SuperMini does not need a separate board definition: select the ESP32-C3 target. Use a USB data cable, find the board's COM port in Device Manager, then from an ESP-IDF PowerShell:
+Для SuperMini не патрэбна асобнае апісанне платы: выберыце мэтавую
+платформу ESP32-C3. Выкарыстоўвайце USB-кабель з падтрымкай перадачы
+даных, знайдзіце COM-порт платы ў Дыспетчары прылад, а затым у
+PowerShell з асяроддзем ESP-IDF выканайце:
 
-```powershell
+``` powershell
 idf.py set-target esp32c3
 idf.py build
 idf.py -p COM5 flash monitor
 ```
 
-Replace `COM5` with the port assigned to the board. If it does not enter the ROM bootloader automatically, hold **BOOT**, tap **RESET** (or reconnect USB while holding BOOT), then release BOOT and retry the flash command. The partition table assumes **4 MB flash** and is required for the A/B firmware slots and persistent courier mailbox. USB provides power and serial flashing; after flashing, the node starts its BLE relay automatically and operates without a phone. The USB connector should supply a stable 5 V source; no battery or solar components are required for this build.
+Замяніце `COM5` на нумар порта, прызначаны плате. Калі плата не
+пераходзіць у ROM-загрузчык аўтаматычна, утрымлівайце кнопку **BOOT**,
+націсніце і адпусціце **RESET** (або паўторна падключыце USB,
+утрымліваючы BOOT), затым адпусціце BOOT і паўтарыце каманду запісу
+прашыўкі. Табліца раздзелаў разлічана на **4 МБ флэш-памяці** і
+неабходная для слотаў прашыўкі A/B і пастаяннай паштовай скрыні courier.
+USB забяспечвае сілкаванне і паслядоўны запіс прашыўкі; пасля запісу
+вузел аўтаматычна запускае BLE-рэтрансляцыю і працуе без тэлефона.
+USB-раздым павінен атрымліваць стабільнае сілкаванне 5 В; для гэтай
+канфігурацыі не патрэбныя акумулятар або сонечныя кампаненты.
 
-## Firmware updates & owner key
+## Абнаўленні прашыўкі і ключ уладальніка
 
-Bitle supports signed, mesh-propagating over-the-air (OTA) updates, so nodes already deployed in the field can be upgraded without physical access. The full design — dual-slot A/B rollback, Ed25519-signed manifests, the health-signal rollback trial, and node-to-node propagation — is documented in [docs/OTA.md](docs/OTA.md).
+Bitle падтрымлівае падпісаныя OTA-абнаўленні з распаўсюджваннем па
+mesh-сетцы, таму ўжо ўсталяваныя ў палявых умовах вузлы можна абнаўляць
+без фізічнага доступу да іх. Поўнае апісанне --- адкату праз два слоты
+A/B, падпісаных Ed25519 маніфестаў, пробнага запуску з праверкай
+працаздольнасці і распаўсюджвання паміж вузламі --- прыведзена ў
+[docs/OTA.md](docs/OTA.md).
 
-How propagation works, briefly: each node advertises an internal firmware version in announce TLV `0xB0`. This version is `BITLE_FW_VERSION` (defined in `main/bitle_ota.h`) — a monotonic OTA *update counter* used only for version comparison, **not** a product/marketing release number; nodes only accept strictly-higher versions and refuse downgrades. A node holding a signed manifest that matches its own running image offers it to any stale peer it sees (rate-limited to once per minute per link); the peer then pulls chunks as directed BitChat packets (types `0xA0`–`0xA3`), with authenticity guaranteed by the signed manifest and a full-image SHA-256 check rather than transport encryption, via a receiver-driven stop-and-wait protocol that resumes rather than restarts after a stall. Even a wire-flashed node can become a server by adopting a signed manifest from the `fw_manifest` partition (`tools/seed_manifest.py`).
+Каротка пра механізм распаўсюджвання: кожны вузел перадае ўнутраную
+версію прашыўкі ў TLV `0xB0` аб'явы. Гэта значэнне `BITLE_FW_VERSION`
+(вызначана ў `main/bitle_ota.h`) --- манатонны *лічыльнік
+OTA-абнаўленняў*, які выкарыстоўваецца толькі для параўнання версій, **а
+не нумар рэлізу прадукта або маркетынгавай версіі**. Вузлы прымаюць
+толькі версіі з большым нумарам і адхіляюць паніжэнне версіі. Вузел, які
+мае падпісаны маніфест, што адпавядае яго ўласнаму запушчанаму вобразу,
+прапануе яго кожнаму састарэламу вузлу, які выяўляе (не часцей за адзін
+раз у хвіліну для аднаго злучэння). Затым суседні вузел запытвае
+фрагменты ў выглядзе накіраваных пакетаў BitChat (тыпы `0xA0`--`0xA3`).
+Сапраўднасць гарантуецца падпісаным маніфестам і поўнай праверкай
+SHA-256 усяго вобраза, а не шыфраваннем транспарту. Выкарыстоўваецца
+пратакол stop-and-wait пад кіраваннем прыёмніка, які пасля прыпынку
+працягвае перадачу з месца спынення, а не пачынае яе нанова. Нават
+вузел, прашыты праз правадное злучэнне, можа стаць серверам, калі
+атрымае падпісаны маніфест з раздзела `fw_manifest` з дапамогай
+`tools/seed_manifest.py`.
 
-Trust is anchored by a single **owner key**. Each node ships trusting one Ed25519 public key, baked into `main/ota_owner_pubkey.h`; only the holder of the matching private key can sign an image the fleet will accept. The image is verified against that key before any byte is written, and the assembled image's SHA-256 is re-checked before the boot slot is switched. The private key lives outside the repo (by default `~/bitle-keys/bitle_owner_key.hex`) and is never committed.
+Давер грунтуецца на адным **ключы ўладальніка**. Кожны вузел
+пастаўляецца з адным давераным адкрытым ключом Ed25519, убудаваным у
+`main/ota_owner_pubkey.h`. Толькі ўладальнік адпаведнага закрытага ключа
+можа падпісаць вобраз, які прымуць усе вузлы сеткі. Вобраз правяраецца
+гэтым ключом да запісу любога байта, а пасля зборкі яго SHA-256
+правяраецца паўторна перад пераключэннем загрузачнага слота. Закрыты
+ключ захоўваецца па-за рэпазіторыем (па змаўчанні
+`~/bitle-keys/bitle_owner_key.hex`) і ніколі не дадаецца ў рэпазіторый.
 
-> **Running your own independent fleet?** The public key committed here belongs to the Bitle project, so nodes you flash from this repo unmodified will trust *official* Bitle firmware releases. If you are deploying a fleet you alone control, generate your own key pair first and rebuild:
+> **Ствараеце ўласную незалежную сетку вузлоў?** Адкрыты ключ, які
+> захоўваецца ў гэтым рэпазіторыі, належыць праекту Bitle. Таму вузлы,
+> прашытыя з гэтага рэпазіторыя без змен, будуць давяраць афіцыйным
+> выпускам прашыўкі Bitle. Калі вы разгортваеце сетку, якой будзеце
+> кіраваць самастойна, спачатку стварыце ўласную пару ключоў і паўторна
+> збярыце прашыўку:
 >
-> ```bash
-> python tools/gen_owner_key.py   # writes ~/bitle-keys/bitle_owner_key.hex (private) and regenerates main/ota_owner_pubkey.h (public)
+> ``` bash
+> python tools/gen_owner_key.py   # стварае ~/bitle-keys/bitle_owner_key.hex (закрыты ключ) і паўторна генеруе main/ota_owner_pubkey.h (адкрыты ключ)
 > ```
 >
-> Keep the private key offline and backed up: **losing it** means you can never OTA-update your deployed nodes again, and **leaking it** lets an attacker sign firmware for every node that trusts it.
+> Захоўвайце закрыты ключ па-за сеткай і зрабіце яго рэзервовую копію:
+> **страта ключа** азначае, што вы больш ніколі не зможаце абнаўляць ужо
+> разгорнутыя вузлы праз OTA, а **уцечка ключа** дазволіць зламысніку
+> падпісваць прашыўку для ўсіх вузлоў, якія яму давяраюць.
 
-## License
+## Ліцэнзія
 
-This project is licensed under the [MIT License](LICENSE).  
-You are free to use, modify, and distribute this software, provided that attribution is given to the original author.
+Гэты праект распаўсюджваецца паводле ўмоў [ліцэнзіі MIT](LICENSE).\
+Вы можаце выкарыстоўваць, змяняць і распаўсюджваць гэтае праграмнае
+забеспячэнне пры ўмове ўказання аўтарства першапачатковага аўтара.
 
-- Firmware source: © 2025 Mark Soares, released under the MIT License.  
-- `components/noise_ref`: vendored Noise-C reference library. Licensing is per-file: MIT-style headers (Southern Storm Software) plus public-domain crypto primitives (donna, blake2). Review the per-file licenses before redistribution.
+-   Зыходны код прашыўкі: © 2025 Mark Soares, распаўсюджваецца паводле
+    ліцэнзіі MIT.
+-   `components/noise_ref`: убудаваная эталонная бібліятэка Noise-C.
+    Ліцэнзійныя ўмовы вызначаюцца асобна для кожнага файла: загалоўкі ў
+    стылі MIT (Southern Storm Software), а таксама крыптаграфічныя
+    прымітывы, якія знаходзяцца ў грамадскім набытку (donna, blake2).
+    Перад паўторным распаўсюджваннем праверце ліцэнзіі асобных файлаў.
 
----
+------------------------------------------------------------------------
 
-For field deployment, drop the firmware onto an ESP32-C3 in your Bitle enclosure, connect power, and the node will immediately begin extending nearby BitChat meshes — relaying live traffic, carrying mail for offline peers, and keeping itself up to date on its own.
+Для разгортвання ў палявых умовах запішыце прашыўку на ESP32-C3,
+усталяваны ў корпус Bitle, і падключыце сілкаванне. Вузел адразу пачне
+пашыраць даступныя mesh-сеткі BitChat паблізу: рэтрансляваць бягучы
+трафік, пераносіць пошту для вузлоў, якія знаходзяцца па-за сеткай, і
+самастойна падтрымліваць актуальнасць уласнай прашыўкі.
